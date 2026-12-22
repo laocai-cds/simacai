@@ -45,3 +45,6 @@
 @media(max-width:390px){html body header.bar .brand b{white-space:normal!important;font-size:12px!important;line-height:1.25!important}}
 @media(min-width:601px){html body .dcenter strong,html body #donutpct{font-size:1.2rem!important}html body .dcenter span{font-size:9.5px!important;line-height:1.2!important;max-width:74px}}
 @media(max-width:600px){html body #overview #stats .stat.k3>small{white-space:nowrap!important;font-size:clamp(9.5px,2.75vw,12px)!important;letter-spacing:-.01em!important}}
+/* % hai số thập phân trong vòng Top 3: thu chữ cho vừa lòng vòng */
+html body #podium .rg i{font-size:12.5px!important;letter-spacing:-.2px!important}
+@media(max-width:600px){html body #podium .rg i{font-size:13.5px!important}}
