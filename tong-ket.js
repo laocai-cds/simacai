@@ -1,6 +1,8 @@
 /* Tổng kết năm: popup tổng hợp các tháng có số liệu, in/PDF và Word. Mở nhanh bằng địa chỉ …/#tongket */
 (function(){
 const XA=((document.title.match(/Đảng bộ xã (.+)$/)||[])[1]||'').trim(),SLUG=XA.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/gi,'d').toLowerCase().replace(/[^a-z0-9]+/g,'-');
+/* Púng Luông chỉ có chi bộ trực thuộc */
+const DV=XA==='Púng Luông'?'chi bộ':'đảng bộ, chi bộ';
 const fm=n=>num(n),sum=(a,f)=>a.reduce((s,x)=>s+f(x),0);
 /* tỷ lệ: 2 số lẻ, không làm tròn lên, trần 100% */
 const pc=(p,d)=>d>0?(Math.floor(Math.min(1,p/d)*1e4+1e-7)/100).toFixed(2).replace('.',',')+'%':'–';
@@ -21,7 +23,9 @@ async function loadM(k){
 const extra={};
 /* giờ đạt 100% (tab "Thu đầu tiên", xã nào có mới dùng) */
 let ft=null;
-async function loadFt(){if(ft)return;const m={};
+/* xã xếp hạng theo thời gian (Trạm Tấu, Lương Thịnh): site có rankTime() và cần nạp giờ trước khi tính */
+const BYT=typeof rankTime==='function'&&typeof ftLoad==='function';
+async function loadFt(){if(BYT&&!ftMap)await ftLoad();if(ft)return;const m={};
   try{const d=await jsonp(sheetEndpoint()+'?action=read&tab='+encodeURIComponent('Thu đầu tiên'),12000);
     if(d&&d.ok&&Array.isArray(d.rows))d.rows.forEach(r=>{const k=String(r[0]||'').trim().slice(0,7),f=String(r[3]||'').trim();if(!/^\d{4}-\d{2}$/.test(k))return;
       const q=f.match(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})/),t=q?Date.UTC(+q[1],q[2]-1,+q[3],q[4]-7,+q[5],+q[6]):Date.parse(f);if(!isNaN(t))(m[k]||(m[k]={}))[nkey(r[1])]=t});ft=m}catch(_){}}
@@ -43,9 +47,9 @@ async function collect(y){
     const T=U.filter(full).map(r=>({n:nm(r),t:(ft&&ft[k]||{})[nkey(nm(r))]})).filter(z=>z.t&&!isNaN(z.t)).sort((a,b)=>a.t-b.t);
     x.first=T.length&&(T.length===1||T[0].t<T[1].t)?T[0]:null;M.push(x)}
   const map=new Map();
-  M.forEach(x=>{const seen={};x.U.forEach(r=>{const n0=nkey(nm(r)),key=n0+'#'+(seen[n0]=(seen[n0]||0)+1);let o=map.get(key);if(!o)map.set(key,o={name:nm(r),by:{},done:0,months:0,money:0,firsts:0});
-    o.by[x.m]={p:v(r,'paidCount'),d:v(r,'due'),ok:full(r)};o.months++;if(full(r))o.done++;o.money+=v(r,'paid');if(x.first&&nkey(x.first.n)===n0)o.firsts++})});
-  const units=[...map.values()].sort((a,b)=>(a.months-a.done)-(b.months-b.done)||b.done-a.done||b.firsts-a.firsts||a.name.localeCompare(b.name,'vi'));
+  M.forEach(x=>{const seen={};x.U.forEach(r=>{const n0=nkey(nm(r)),key=n0+'#'+(seen[n0]=(seen[n0]||0)+1);let o=map.get(key);if(!o)map.set(key,o={name:nm(r),by:{},done:0,months:0,money:0,firsts:0,tt:0,tn:0});
+    o.by[x.m]={p:v(r,'paidCount'),d:v(r,'due'),ok:full(r)};o.months++;if(full(r))o.done++;o.money+=v(r,'paid');const t0=(ft&&ft[x.k]||{})[n0];if(full(r)&&t0){o.tt+=t0-Date.UTC(+x.k.slice(0,4),x.m-1,1,-7);o.tn++}if(x.first&&nkey(x.first.n)===n0)o.firsts++})});
+  const units=[...map.values()].sort((a,b)=>(a.months-a.done)-(b.months-b.done)||b.done-a.done||(BYT&&a.tn&&b.tn?a.tt/a.tn-b.tt/b.tn:0)||b.firsts-a.firsts||a.name.localeCompare(b.name,'vi'));
   return{y,M,units,allDone:units.filter(o=>o.done===M.length),miss:units.filter(o=>o.done<o.months),money:sum(M,x=>x.money),over:M.filter(x=>x.U.some(r=>v(r,'paidCount')>v(r,'due')))}}
 
 const span=D=>{const a=D.M.map(x=>x.m);return a.length===1?'tháng '+a[0]:a.length===a[a.length-1]-a[0]+1?'tháng '+a[0]+' đến tháng '+a[a.length-1]:'các tháng '+a.join(', ')};
@@ -68,7 +72,8 @@ function view(D){
   +'<p class="mu">✓ là 100% đảng viên phải nộp đã nộp. '+overTx(D)+'</p>'}
 
 /* ===== Mẫu báo cáo (thể thức theo Hướng dẫn 05-HD/VPTW ngày 27/5/2026) ===== */
-const CSS='@page{size:A4;margin:20mm 15mm 20mm 30mm;@top-center{content:counter(page);font:14pt "Times New Roman",Times,serif}}@page:first{@top-center{content:none}}p.dot{text-align:left}p.keep{page-break-after:avoid;break-after:avoid}table.x.sg{break-inside:avoid;break-before:avoid;page-break-before:avoid;margin-top:16pt}body{font:14pt/20pt "Times New Roman",Times,serif;color:#000;background:#fff;margin:0 auto;padding:24px;max-width:165mm}p{margin:6pt 0;text-align:justify;text-indent:10mm;mso-line-height-rule:exactly}h3{font-size:14pt;margin:12pt 0 6pt;text-indent:10mm;page-break-after:avoid}p.cap{font-weight:700;text-indent:0;text-align:center;margin:10pt 0 4pt;page-break-after:avoid}p.it{font-style:italic}table{border-collapse:collapse;width:100%;font-size:12pt;line-height:15pt;margin:0 0 8pt}th{background:#ececec;color:#000;padding:4pt;border:1px solid #000;text-align:center;font-weight:700}td{border:1px solid #000;padding:3pt 5pt}td.c{text-align:center}td.n{text-align:right;white-space:nowrap}tr{page-break-inside:avoid}thead{display:table-header-group}table.x{margin:0}table.x td{border:0;padding:0;vertical-align:top;text-align:center;font-size:14pt;line-height:19pt}table.x td.l{text-align:left;font-size:12pt;line-height:16pt}table.ky{width:auto;margin:0 auto;border:1.5pt solid #1b7f3b}table.x table.ky td{border:0;padding:5pt 8pt;vertical-align:middle;color:#14602c}table.x table.ky td.tick{font-size:24pt;line-height:26pt;padding-right:0;font-family:"Segoe UI Symbol","DejaVu Sans",sans-serif}table.x table.ky td.kt{text-align:left;font-size:11pt;line-height:15pt;white-space:nowrap}.tt{text-align:center;margin:20pt 0 12pt}.tt b{display:block}@media print{body{padding:0;max-width:none}th{-webkit-print-color-adjust:exact;print-color-adjust:exact}}';
+/* Tinos: phông cùng độ rộng Times New Roman, cho máy không có Times (Android) */
+const CSS='@import url("https://fonts.googleapis.com/css2?family=Tinos:ital,wght@0,400;0,700;1,400&display=swap");@page{size:A4;margin:20mm 15mm 20mm 30mm;@top-center{content:counter(page);font:14pt "Times New Roman",Tinos,Times,serif}}@page:first{@top-center{content:none}}p.dot{text-align:left}p.keep{page-break-after:avoid;break-after:avoid}table.x.sg{break-inside:avoid;break-before:avoid;page-break-before:avoid;margin-top:16pt}body{font:14pt/20pt "Times New Roman",Tinos,Times,serif;color:#000;background:#fff;margin:0 auto;padding:24px;max-width:165mm}p{margin:6pt 0;text-align:justify;text-indent:10mm;mso-line-height-rule:exactly}h3{font-size:14pt;margin:12pt 0 6pt;text-indent:10mm;page-break-after:avoid}p.cap{font-weight:700;text-indent:0;text-align:center;margin:10pt 0 4pt;page-break-after:avoid}p.it{font-style:italic}table{border-collapse:collapse;width:100%;font-size:12pt;line-height:15pt;margin:0 0 8pt}th{background:#ececec;color:#000;padding:4pt;border:1px solid #000;text-align:center;font-weight:700}td{border:1px solid #000;padding:3pt 5pt}td.c{text-align:center}td.n{text-align:right;white-space:nowrap}tr{page-break-inside:avoid}thead{display:table-header-group}table.x{margin:0}table.x td{border:0;padding:0;vertical-align:top;text-align:center;font-size:14pt;line-height:19pt}table.x td.l{text-align:left;font-size:12pt;line-height:16pt}table.ky{width:auto;margin:0 auto;border:1.5pt solid #1b7f3b}table.x table.ky td{border:0;padding:5pt 8pt;vertical-align:middle;color:#14602c}table.x table.ky td.tick{font-size:24pt;line-height:26pt;padding-right:0;font-family:"Segoe UI Symbol","DejaVu Sans",sans-serif}table.x table.ky td.kt{text-align:left;font-size:11pt;line-height:15pt;white-space:nowrap}.tt{text-align:center;margin:20pt 0 12pt}.tt b{display:block}@media print{body{padding:0;max-width:none}th{-webkit-print-color-adjust:exact;print-color-adjust:exact}}';
 const p2=n=>String(n).padStart(2,'0');
 /* ngày dưới 10, tháng dưới 3 thêm số 0; báo cáo kỳ đã qua lấy ngày cuối kỳ */
 const dateTx=d=>'ngày '+p2(d.getDate())+' tháng '+(d.getMonth()<2?'0':'')+(d.getMonth()+1)+' năm '+d.getFullYear();
@@ -77,9 +82,9 @@ const tbl=(h,rows)=>'<table><thead><tr>'+h.map(x=>'<th>'+x+'</th>').join('')+'</
 const P=s=>'<p>'+s+'</p>',B=s=>'<b>'+s+'</b>',names=a=>a.map(x=>esc(x)).join('; ');
 const stamp=()=>{const d=new Date();return p2(d.getHours())+':'+p2(d.getMinutes())+':'+p2(d.getSeconds())+' '+p2(d.getDate())+'/'+p2(d.getMonth()+1)+'/'+d.getFullYear()};
 const page=(title,date,name,sub,body)=>'<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>'+title+'</title><style>'+CSS+'</style></head><body>'
-  +'<table class="x"><tr><td style="width:44%">ĐẢNG BỘ TỈNH LÀO CAI<br><b>ĐẢNG ỦY XÃ '+XA.toUpperCase()+'</b><br>*</td><td><b style="font-size:15pt;border-bottom:1px solid #000">ĐẢNG CỘNG SẢN VIỆT NAM</b><br><br><i>'+XA+', '+dateTx(date)+'</i></td></tr></table>'
+  +'<table class="x"><tr><td style="width:43%;white-space:nowrap">ĐẢNG BỘ TỈNH LÀO CAI<br><b>ĐẢNG ỦY XÃ '+XA.toUpperCase()+'</b><br>*</td><td style="white-space:nowrap"><b style="font-size:15pt;border-bottom:1px solid #000">ĐẢNG CỘNG SẢN VIỆT NAM</b><br><br><i>'+XA+', '+dateTx(date)+'</i></td></tr></table>'
   +'<div class="tt"><b style="font-size:16pt">'+name+'</b><b>'+sub+'</b>-----</div>'+body
-  +'<table class="x sg"><tr><td class="l" style="width:48%"><u style="font-size:14pt">Nơi nhận:</u><br>- Thường trực Đảng ủy xã (để báo cáo);<br>- Các đảng bộ, chi bộ trực thuộc;<br>- Lưu Văn phòng Đảng ủy.</td><td><table class="ky" align="center"><tr><td class="tick">✔</td><td class="kt"><b>BÁO CÁO TẠO TỰ ĐỘNG</b><br>Ký bởi: <b>HỆ THỐNG TỰ ĐỘNG</b><br>Ngày ký: '+stamp()+'</td></tr></table></td></tr></table></body></html>';
+  +'<table class="x sg"><tr><td class="l" style="width:48%"><u style="font-size:14pt">Nơi nhận:</u><br>- Thường trực Đảng ủy xã (để báo cáo);<br>- Các '+DV+' trực thuộc;<br>- Lưu Văn phòng Đảng ủy.</td><td><table class="ky" align="center"><tr><td class="tick">✔</td><td class="kt"><b>BÁO CÁO TẠO TỰ ĐỘNG</b><br>Ký bởi: <b>HỆ THỐNG TỰ ĐỘNG</b><br>Ngày ký: '+stamp()+'</td></tr></table></td></tr></table></body></html>';
 
 async function getMonth(k){const ck=curKey();if(k!==ck&&!msnap[k])await loadM(k);
   const R=k===ck?(liveStale?null:liveUnits):(msnap[k]?msnap[k].rows:extra[k]||null);if(!R)return null;
@@ -100,17 +105,20 @@ async function monthDoc(k){
   const R=[line('Đơn vị trực thuộc',x=>x.U.length),line('Đơn vị hoàn thành 100%',x=>x.done.length),line('Tổng số đảng viên',x=>x.T.members),line('Đảng viên được miễn, giảm',x=>x.T.exempt),line('Đảng viên phải nộp',x=>x.T.due),line('Đảng viên đã nộp',x=>x.T.paidCount),line('Tỷ lệ đảng viên đã nộp',null,1),line('Hồ sơ chưa duyệt',x=>x.T.pending),line('Đảng viên đã duyệt, chưa nộp',x=>x.T.approved),line('Đảng viên chưa có hồ sơ',x=>x.T.noRecord),line('Tiền theo hồ sơ kê khai (đồng)',x=>x.T.declared),line('Tiền đã nộp (đồng)',x=>x.T.paid)];
   const ud=(n,o,s)=>n===o?'bằng '+pt:(n>o?'tăng ':'giảm ')+fm(Math.abs(n-o))+s;
   let h='<h3>I. KẾT QUẢ CHUNG</h3>'
-  +P('Đảng bộ xã '+XA+' có '+N+' đảng bộ, chi bộ trực thuộc với '+fm(T.members)+' đảng viên. Trừ '+fm(T.exempt)+' đảng viên được miễn, giảm'+(A.moved&&T.members-T.exempt-A.moved===T.due?' và '+fm(A.moved)+' đảng viên đã chuyển sinh hoạt đảng tạm thời':'')+', số đảng viên phải nộp đảng phí '+kt+' là '+B(fm(T.due))+' đồng chí.')
+  +P('Đảng bộ xã '+XA+' có '+N+' '+DV+' trực thuộc với '+fm(T.members)+' đảng viên. Trừ '+fm(T.exempt)+' đảng viên được miễn, giảm'+(A.moved&&T.members-T.exempt-A.moved===T.due?' và '+fm(A.moved)+' đảng viên đã chuyển sinh hoạt đảng tạm thời':'')+', số đảng viên phải nộp đảng phí '+kt+' là '+B(fm(T.due))+' đồng chí.')
   +P((cur?'Tính đến '+dateTx(now):'Trong '+kt)+', có '+B(fm(T.paidCount)+'/'+fm(T.due))+' đảng viên đã nộp đảng phí trên môi trường điện tử, đạt '+B(pc(T.paidCount,T.due))+'; '+B(A.done.length+'/'+N)+' đơn vị hoàn thành 100%. Số tiền đã nộp là '+B(fm(T.paid)+' đồng')+(T.declared>T.paid?', còn '+fm(T.declared-T.paid)+' đồng theo hồ sơ kê khai chưa nộp':', bằng số tiền theo hồ sơ kê khai')+'.')
   +(Q?P('So với '+pt+': số đơn vị hoàn thành '+ud(A.done.length,Q.done.length,' đơn vị')+'; số đảng viên đã nộp '+ud(T.paidCount,Q.T.paidCount,' đồng chí')+'; số tiền đã nộp '+ud(T.paid,Q.T.paid,' đồng')+'.'):'')
   +'<p class="cap">Bảng 1. Các chỉ tiêu chính</p>'+tbl(['Thứ tự','Chỉ tiêu'].concat(Q?['Tháng '+(pm.getMonth()+1),'Tháng '+m,'Chênh lệch']:['Tháng '+m]),R.map((r,i)=>[td(i+1,'c'),td(r[0])].concat(r.slice(1).map(x=>td(x,'n')))));
   const hasT=A.U.some(A.t),SD=sum(A.U,r=>v(r,'due')),SP=sum(A.U,r=>v(r,'paidCount')),SM=sum(A.U,r=>v(r,'paid'));
   h+='<h3>II. KẾT QUẢ TỪNG ĐƠN VỊ</h3><p class="cap">Bảng 2. Kết quả thu nộp đảng phí '+kt+' của các đơn vị</p>'
   +tbl(['Thứ tự','Đơn vị','Phải nộp','Đã nộp','Tỷ lệ','Tiền đã nộp (đồng)'].concat(hasT?['Hoàn thành 100%']:[]),A.U.map((r,i)=>{const t=A.t(r);return[td(i+1,'c'),td(esc(nm(r))),td(fm(v(r,'due')),'c'),td(fm(v(r,'paidCount')),'c'),td(pc(v(r,'paidCount'),v(r,'due')),'c'),td(fm(v(r,'paid')),'n')].concat(hasT?[td(t?at(t).replace(' ngày ',' '):'','c')]:[])}).concat([['<td class="c" colspan="2"><b>Tổng cộng</b></td>',td(B(fm(T.due)),'c'),td(B(fm(T.paidCount)),'c'),td(B(pc(T.paidCount,T.due)),'c'),td(B(fm(T.paid)),'n')].concat(hasT?[td('')]:[])]))
+  +(BYT&&hasT?'<p class="it">Đơn vị xếp theo tỷ lệ; cùng tỷ lệ thì đơn vị hoàn thành sớm hơn xếp trước.</p>':'')
   +(SD!==T.due||SP!==T.paidCount||SM!==T.paid?'<p class="it">Dòng tổng cộng tính trên toàn Đảng bộ xã, gồm cả đơn vị không nêu riêng trong bảng.</p>':'');
+  /* nhóm về đích sớm: tối đa 3 đơn vị, không cắt ngang nhóm cùng giờ */
+  const W=A.done.filter(A.t).sort((a,b)=>A.t(a)-A.t(b));let fast=W.slice(0,3);if(W.length>3&&A.t(W[2])===A.t(W[3]))fast=W.filter(r=>A.t(r)<A.t(W[2]));const same=W.length>1&&A.t(W[0])===A.t(W[W.length-1]);
   const big=A.done.slice().sort((a,b)=>v(b,'due')-v(a,'due')).slice(0,3);
   h+='<h3>III. BIỂU DƯƠNG</h3>'+(A.done.length?P((miss.length?'Biểu dương '+A.done.length+' đơn vị':'Biểu dương toàn bộ '+N+' đơn vị')+' đã hoàn thành 100% trong '+kt+'.'+(A.first?' Đơn vị hoàn thành sớm nhất là '+B(esc(nm(A.first)))+' ('+at(A.first&&A.t(A.first))+').':''))
-    +(A.done.length>3?P('Các đơn vị đông đảng viên mà vẫn hoàn thành 100%: '+big.map(r=>B(esc(nm(r)))+' ('+fm(v(r,'due'))+' đảng viên phải nộp)').join('; ')+'.'):''):P('Chưa có đơn vị hoàn thành 100% trong '+kt+'.'));
+    +(BYT&&W.length?(same?P(W.length+' đơn vị cùng được ghi nhận hoàn thành lúc '+at(A.t(W[0]))+'.'):fast.length>1?P('Các đơn vị hoàn thành sớm nhất, theo thứ tự thời gian: '+fast.map(r=>B(esc(nm(r)))+' ('+at(A.t(r))+')').join('; ')+'.'):''):A.done.length>3?P('Các đơn vị đông đảng viên mà vẫn hoàn thành 100%: '+big.map(r=>B(esc(nm(r)))+' ('+fm(v(r,'due'))+' đảng viên phải nộp)').join('; ')+'.'):''):P('Chưa có đơn vị hoàn thành 100% trong '+kt+'.'));
   h+='<h3>IV. TỒN TẠI, NGUYÊN NHÂN</h3>';
   if(miss.length){const s=[[S('noRecord'),'chưa có hồ sơ kê khai'],[S('pending'),'có hồ sơ chưa được duyệt'],[S('approved'),'đã được duyệt hồ sơ nhưng chưa nộp']].filter(x=>x[0]>0);
     h+=P('Còn '+B(miss.length+' đơn vị')+' chưa hoàn thành 100%, với '+B(fm(lacks)+' đảng viên')+' chưa nộp.')
@@ -124,7 +132,7 @@ async function monthDoc(k){
     if(S('noRecord'))J.push('Hướng dẫn '+fm(S('noRecord'))+' đảng viên chưa có hồ sơ thực hiện kê khai trên môi trường điện tử.');
     if(S('pending'))J.push('Duyệt '+fm(S('pending'))+' hồ sơ đang chờ.');
     if(S('approved'))J.push('Nhắc '+fm(S('approved'))+' đảng viên đã được duyệt hồ sơ nộp đảng phí.')}
-  J.push('Các đảng bộ, chi bộ trực thuộc tổ chức thu nộp đảng phí tháng '+(nx.getMonth()+1)+'/'+nx.getFullYear()+' ngay từ đầu tháng'+(miss.length?'':', giữ kết quả 100% đơn vị hoàn thành')+'.');
+  J.push('Các '+DV+' trực thuộc tổ chức thu nộp đảng phí tháng '+(nx.getMonth()+1)+'/'+nx.getFullYear()+' ngay từ đầu tháng'+(miss.length?'':', giữ kết quả 100% đơn vị hoàn thành')+'.');
   if(over.length)J.push('Các đơn vị có số liệu chênh lệch rà soát, cập nhật danh sách đảng viên, diện miễn, giảm và chuyển sinh hoạt đảng tạm thời.');
   h+='<h3>V. NHIỆM VỤ THỜI GIAN TỚI</h3>'+J.map((s,i)=>'<p'+(i===J.length-1?' class="keep"':'')+'>'+(i+1)+'. '+s+'</p>').join('');
   return page('Báo cáo thu nộp đảng phí '+kt,date,'BÁO CÁO','kết quả thu nộp đảng phí trên môi trường điện tử '+kt,h)}
@@ -135,7 +143,7 @@ function doc(D){
   const noTx=no.length?(no.length>1&&no[no.length-1]-no[0]+1===no.length?'từ tháng '+no[0]+' đến tháng '+no[no.length-1]:'tháng '+no.join(', ')):'';
   const ud=(n,o,s)=>n===o?'không đổi':(n>o?'tăng ':'giảm ')+fm(Math.abs(n-o))+s;
   let h='<h3>I. KẾT QUẢ CHUNG</h3>'
-  +P('Theo số liệu '+span(D)+'/'+y+', Đảng bộ xã '+XA+' có '+N+' đảng bộ, chi bộ trực thuộc thu nộp đảng phí trên môi trường điện tử, tổng số tiền đã nộp '+B(fm(D.money)+' đồng')+(M.length>1?'; cao nhất là tháng '+best.m+' với '+fm(best.money)+' đồng':'')+'. Có '+B(D.allDone.length+'/'+N+' đơn vị')+' hoàn thành 100% ở tất cả các tháng có số liệu.')
+  +P('Theo số liệu '+span(D)+'/'+y+', Đảng bộ xã '+XA+' có '+N+' '+DV+' trực thuộc thu nộp đảng phí trên môi trường điện tử, tổng số tiền đã nộp '+B(fm(D.money)+' đồng')+(M.length>1?'; cao nhất là tháng '+best.m+' với '+fm(best.money)+' đồng':'')+'. Có '+B(D.allDone.length+'/'+N+' đơn vị')+' hoàn thành 100% ở tất cả các tháng có số liệu.')
   +P('Tháng '+L.m+(L.cur?' (tính đến '+dateTx(now)+')':'')+' có '+fm(L.pd)+'/'+fm(L.due)+' đảng viên đã nộp, đạt '+B(pc(L.pd,L.due))+'; '+L.done+'/'+L.U.length+' đơn vị hoàn thành.'+(M.length>1?' So với tháng '+F.m+': số đơn vị hoàn thành '+ud(L.done,F.done,' đơn vị')+'; số tiền đã nộp '+ud(L.money,F.money,' đồng')+'.':''))
   +'<p class="cap">Bảng 1. Kết quả theo tháng</p>'+tbl(['Tháng','Đảng viên phải nộp','Đảng viên đã nộp','Tỷ lệ','Đơn vị hoàn thành','Tiền đã nộp (đồng)'],M.map(x=>[td(x.m,'c'),td(fm(x.due),'c'),td(fm(x.pd),'c'),td(pc(x.pd,x.due),'c'),td(x.done+'/'+x.U.length,'c'),td(fm(x.money),'n')]).concat([['<td class="c" colspan="5"><b>Tổng cộng</b></td>',td(B(fm(D.money)),'n')]]))
   +(noTx?'<p class="it">Hệ thống chưa có số liệu '+noTx+'/'+y+' nên báo cáo không gồm các tháng này.</p>':'')
@@ -149,7 +157,7 @@ function doc(D){
   +(D.over.length?P(overTx(D)):'')
   +(D.miss.length?'<p class="dot">Nguyên nhân (do đơn vị báo cáo): …………………………………………</p>':'')
   +'<h3>IV. NHIỆM VỤ NĂM '+(y+1)+'</h3>';
-  const J=['Các đảng bộ, chi bộ trực thuộc duy trì thu nộp đảng phí trên môi trường điện tử, hoàn thành trong tháng, phấn đấu 100% đơn vị hoàn thành ở tất cả các tháng.'];
+  const J=['Các '+DV+' trực thuộc duy trì thu nộp đảng phí trên môi trường điện tử, hoàn thành trong tháng, phấn đấu 100% đơn vị hoàn thành ở tất cả các tháng.'];
   if(D.miss.length)J.push('Các đơn vị còn tháng chưa đạt 100% rà soát nguyên nhân, thu bổ sung phần còn thiếu; bí thư cấp ủy trực tiếp chỉ đạo.');
   if(D.over.length)J.push('Rà soát, cập nhật danh sách đảng viên, diện miễn, giảm và chuyển sinh hoạt đảng tạm thời để số phải nộp khớp với số đã nộp.');
   J.push('Đồng bộ số liệu đủ 12 tháng để theo dõi và so sánh trong cả năm.');
@@ -192,7 +200,7 @@ async function open(){
     body.innerHTML=view(D);
     p.disabled=w.disabled=false;
     w.onclick=()=>downloadFile('tong-ket-dang-phi-'+SLUG+'-'+y+'.doc','application/msword',doc(D));
-    p.onclick=()=>{const f=document.createElement('iframe');f.style.cssText='position:fixed;width:0;height:0;border:0';f.srcdoc=doc(D);f.onload=()=>{f.contentWindow.onafterprint=()=>f.remove();f.contentWindow.focus();f.contentWindow.print()};document.body.appendChild(f)};
+    p.onclick=()=>{const f=document.createElement('iframe');f.style.cssText='position:fixed;width:0;height:0;border:0';f.srcdoc=doc(D);f.onload=async()=>{const W=f.contentWindow;try{await Promise.race([W.document.fonts.ready,new Promise(r=>setTimeout(r,4000))])}catch(_){}W.onafterprint=()=>f.remove();W.focus();W.print()};document.body.appendChild(f)};
     window.__tkDoc=()=>doc(D);
   }catch(e){body.innerHTML='<p>Không tải được số liệu. Đóng cửa sổ rồi mở lại.</p>'}};
   sel.onchange=load;load()}
